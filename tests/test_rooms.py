@@ -9,6 +9,26 @@ from backend.engine import new_game, RuleError
 COUNTS = {'wolf':2,'seer':1,'witch':1,'hunter':1,'villager':4}
 
 
+def test_public_participation_counts_abstentions_and_only_eligible_daytime_players():
+    g, _ = hybrid_game('villager', 'reveal')
+    n = rooms.network(g)
+    n['ready'] = [2]
+    invite = rooms.host_operation(g,'invite',{})['invite']
+    rooms.join(g,invite,None,'Pending')
+    room = rooms.public_room(g)
+    assert room['names']['2'] == 'Player 2' and 'Pending' not in room['names'].values()
+    assert room['participation']['done'] == [2]
+    g['players'][0]['alive'] = False
+    g['players'][3]['idiot_revealed'] = True
+    n['ballots'] = {'2':None, '1':4}
+    for phase in ('vote','runoff'):
+        g['phase'] = phase
+        assert rooms.public_room(g)['participation'] == {'done':[2], 'waiting':[3,5,6,7,8,9]}
+    g['phase'] = 'wolves'
+    n['wolf_votes'] = {'3':4}
+    assert rooms.public_room(g)['participation'] is None
+
+
 def hybrid_game(role, phase):
     roles = ['wolf',role,'wolf','seer','witch','hunter','villager','villager','villager']
     g = new_game({r:roles.count(r) for r in COUNTS}, {'fun_mode':True,'last_words':False})

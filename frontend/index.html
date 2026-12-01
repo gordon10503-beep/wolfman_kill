@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/rooms.css">
   <link rel="stylesheet" href="/archive.css">
   <link rel="stylesheet" href="/remote.css">
+  <link rel="stylesheet" href="/table-ui.css">
   <script src="/app.js" type="module"></script>
   <script src="/install.mjs" type="module"></script>
   <script src="/forest.mjs?v=phases2" type="module"></script>
@@ -26,7 +27,9 @@
   <div class="grain" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Moonfall home"><img src="/assets/moon.svg" alt=""><span>MOONFALL<small>狼人殺 · THE NIGHT IS LISTENING</small></span></a>
-    <div class="top-actions"><span class="local-badge"><i></i> 本地遊戲 · LOCAL TABLE</span><div id="session-tools" class="session-tools" hidden></div><button id="motion" class="icon-button" aria-pressed="true">動畫開啟 · Motion on</button><button id="debug" class="icon-button" aria-pressed="false" hidden>除錯關閉 · DEBUG off</button><button id="sound" class="icon-button" aria-pressed="true" title="切換語音 / Toggle narration">◖ 語音開啟 · Voice on</button><div class="volume-control" id="volume-control"><label class="volume-slider" for="volume">音量 · Volume</label><button type="button" id="volume-mute" class="volume-mute" aria-label="靜音 / Mute" title="靜音 / Mute" aria-pressed="false" data-muted="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4Z"/><path class="speaker-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="speaker-slash" d="m16 9 6 6m0-6-6 6"/></svg></button><input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="語音音量 / Narration volume"></div><button id="help" class="icon-button" aria-label="玩法指南 / How to play">?</button><button id="archive" class="icon-button archive-trigger" aria-label="角色圖鑑 / Character archive" title="角色圖鑑 / Character archive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1Zm0 0v15"/><path d="m7 8 .6 1.5L9 10l-1.4.5L7 12l-.6-1.5L5 10l1.4-.5Z"/></svg></button></div>
+    <div id="table-shortcuts"><div id="table-chat"></div></div>
+    <button type="button" id="table-controls" class="icon-button" aria-controls="table-options" aria-expanded="false"><span>選項<small lang="en">Options</small></span></button>
+    <div class="top-actions" id="table-options"><span class="local-badge"><i></i> 本地遊戲 · LOCAL TABLE</span><div id="session-tools" class="session-tools" hidden></div><button id="motion" class="icon-button" aria-pressed="true">動畫開啟 · Motion on</button><button id="debug" class="icon-button" aria-pressed="false" hidden>除錯關閉 · DEBUG off</button><button id="sound" class="icon-button" aria-pressed="true" title="切換語音 / Toggle narration">◖ 語音開啟 · Voice on</button><div class="volume-control" id="volume-control"><label class="volume-slider" for="volume">音量 · Volume</label><button type="button" id="volume-mute" class="volume-mute" aria-label="靜音 / Mute" title="靜音 / Mute" aria-pressed="false" data-muted="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4Z"/><path class="speaker-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="speaker-slash" d="m16 9 6 6m0-6-6 6"/></svg></button><input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="語音音量 / Narration volume"></div><button id="help" class="icon-button" aria-label="玩法指南 / How to play">?</button><button id="archive" class="icon-button archive-trigger" aria-label="角色圖鑑 / Character archive" title="角色圖鑑 / Character archive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1Zm0 0v15"/><path d="m7 8 .6 1.5L9 10l-1.4.5L7 12l-.6-1.5L5 10l1.4-.5Z"/></svg></button></div>
   </header>
   <main id="app" aria-live="polite"></main>
   <footer><span>HONG KONG AFTER DARK</span><span>A game of instinct. A night of secrets.</span><span>月落之前，誰可信任？</span></footer>
@@ -67,6 +70,7 @@
     <button class="secondary" id="install-app" hidden>安裝 Moonfall · Install Moonfall</button>
     <button class="primary" data-close="help-dialog">明白了，返回遊戲 · Got it, back to the game</button>
   </dialog>
+  <button id="audio-recover" class="audio-recover" type="button" hidden>▶ 播放旁白 · Play narration</button>
   <div id="toast" role="status"></div>
 </body>
 </html>

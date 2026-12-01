@@ -18,9 +18,15 @@ Wolves now vote individually; the most popular target wins, one tied runoff is a
 
 Room invitations now include a scannable QR beside the share link in **Room / devices**. Renew invite replaces both. QR generation stays on your backend, and joining still requires host approval.
 
+## Table clarity and narration
+
+The host and player screens show approved names beside seat numbers. During role confirmation and daytime voting, the table shows who is **Ready/Voted** and who is **Waiting**, so the group can remind the right people without revealing pending vote choices or night actions. On phones, **聊天室 / Room chat** is a labelled, high-contrast button in the top bar with an unread count.
+
+Daytime narration prepares the next cue during transitions, reuses cached audio when a page resumes, and shows **播放旁白 / Play narration** when a browser blocks playback or a morning report fails to load. Common public prompts are bundled for the original Cantonese and English voices; dynamic reports still require live synthesis. The morning result stays visible as bilingual text even if audio is unavailable. Narrator settings offer a saved playback-speed control.
+
 ## Remote play, chat and DEBUG walkthrough
 
-Tap the floating **旁白 / Narrator** button to open narration text, language, voice and replay settings in a glass panel.
+Tap **旁白 / Narrator** to open narration text, language, voice, speed and replay settings in a glass panel.
 
 Tap the **speaker icon beside Volume** to mute/unmute without disabling narration; it preserves your chosen volume and mute setting for the tab. Moving the slider unmutes playback.
 

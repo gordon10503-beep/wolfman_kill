@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ from .store import Store
 from . import rooms
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 
 
 class CreateGame(BaseModel):
@@ -86,7 +87,7 @@ def create_app(database=None, preload_audio=False):
             app.state.store = Store(database or os.environ.get("WOLFMAN_DB", str(ROOT / "data" / "games.sqlite3")))
             audio_root = Path(app.state.store.path).parent
         directory = os.environ.get("WOLFMAN_AUDIO_CACHE", str(audio_root / "audio-cache"))
-        app.state.speech = Speech(directory)
+        app.state.speech = Speech(directory, ROOT / "backend" / "prompts")
         warmup = asyncio.create_task(app.state.speech.warm(NARRATION.values())) if preload_audio else None
         try:
             yield
@@ -293,15 +294,15 @@ def create_app(database=None, preload_audio=False):
                     morning: int | None = Query(default=None, ge=1),
                     announcement: str | None = Query(default=None, max_length=100),
                     lang: Literal["yue", "en"] = "yue", credential=Depends(token)):
-        state, host, _ = await asyncio.to_thread(app.state.store.read_record, game_id)
+        state, host, viewer = await asyncio.to_thread(app.state.store.read_record, game_id)
         if rooms.remote(state):
             rooms.participant(state, credential, host)
-        else:
-            await asyncio.to_thread(app.state.store.get, game_id, credential)
-        if rooms.mode(state) == "multi" and not rooms.remote(state):
-            await asyncio.to_thread(app.state.store.get, game_id, credential, host_only=True)
+        elif rooms.mode(state) == "multi":
+            rooms.authorize(credential, host)
             if not rooms.owns_speaker(state, request.headers.get("X-Moonfall-Speaker")):
                 raise HTTPException(403, "只有主裝置可以播放語音。 / Only the main device may narrate.")
+        elif not hmac.compare_digest(rooms.digest(credential), viewer):
+            rooms.authorize(credential, host)
         cue = phase or state["phase"]
         if cue not in NARRATION:
             raise HTTPException(422, "未知的公開語音。")

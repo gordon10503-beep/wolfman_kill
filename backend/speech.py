@@ -25,7 +25,8 @@ def speech_profile(voice, language):
 
 
 class Speech:
-    def __init__(self, cache_dir=None):
+    def __init__(self, cache_dir=None, bundled_dir=None):
+        self.bundled_dir = Path(bundled_dir) if bundled_dir else None
         self.cache_dir = Path(cache_dir) if cache_dir else None
         if self.cache_dir:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -51,9 +52,11 @@ class Speech:
             self.cache.move_to_end(key)
             return self.cache[key]
         path = self.cache_dir / f"{key}.mp3" if self.cache_dir else None
-        if path:
+        for candidate in (path, self.bundled_dir / f"{key}.mp3" if self.bundled_dir else None):
+            if candidate is None:
+                continue
             try:
-                audio = await asyncio.to_thread(path.read_bytes)
+                audio = await asyncio.to_thread(candidate.read_bytes)
                 if audio:
                     self.remember(key, audio)
                     return audio

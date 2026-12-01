@@ -13,7 +13,7 @@ const steps=[
 ];
 export function updateGuideLabels(debug){
   const help=document.querySelector('#help');help.setAttribute('aria-label',debug?'除錯指南 / DEBUG guide':'玩法指南 / How to play');help.title=debug?'除錯指南 / DEBUG guide':'玩法指南 / How to play';
-  const home=document.querySelector('#learn-game');if(home)home.innerHTML=debug?'? 除錯指南 · DEBUG walkthrough':'? 玩法指南 · How to play';
+    const home=document.querySelector('#learn-game');if(home)home.innerHTML=debug?'除錯指南 <small lang="en">DEBUG guide</small>':'玩法指南 <small lang="en">How to play</small>';
 }
 export function showGuide(debug){
   const dialog=document.querySelector('#help-dialog');normalGuide??=dialog.innerHTML;

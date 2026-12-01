@@ -6,7 +6,7 @@ const originals = {fetch:globalThis.fetch, Audio:globalThis.Audio, speechSynthes
 let narrator;
 afterEach(()=>{narrator?.dispose();Object.assign(globalThis,originals);});
 function setup() {
-  const clips=[], statuses=[], spoken=[];
+  const clips=[], statuses=[], spoken=[], recoveries=[];
   const ctx={enabled:true,preload:false,state:{phase:'wolves',narration:'天黑請閉眼'},session:{id:'test',token:'test'}};
   globalThis.Audio=class {
     constructor(url){this.url=url;this.playing=false;clips.push(this);}
@@ -16,8 +16,8 @@ function setup() {
   };
   globalThis.speechSynthesis={cancel(){spoken.length=0;},getVoices(){return [{lang:'zh-HK'}];},speak(u){spoken.push(u);}};
   globalThis.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
-  narrator=new Narrator({context:()=>ctx,status:s=>statuses.push(s)});
-  return {ctx,clips,statuses,spoken};
+  narrator=new Narrator({context:()=>ctx,status:s=>statuses.push(s),recovery:show=>recoveries.push(show)});
+  return {ctx,clips,statuses,spoken,recoveries};
 }
 const response=()=>({ok:true,blob:async()=>new Blob(['mp3'])});
 
@@ -109,6 +109,55 @@ function morning(ctx, key='1:2,4') {
   ctx.state={phase:'hunter',narration:'獵人請決定是否開槍。',narration_en:'Hunter, decide whether to shoot.',
     morning_report:{day:Number(key.split(':')[0]),key,zh:'昨晚 2 號、4 號 出局。',en:'Eliminated last night: seats 2, 4.'}};
 }
+test('a blocked mobile player retries the prepared clip directly on a tap',async()=>{
+  const {clips}=setup(), recovery=[];
+  narrator.recovery=value=>recovery.push(value);
+  let requests=0, plays=0;
+  globalThis.fetch=async()=>{requests++;return response();};
+  globalThis.Audio.prototype.play=async function(){
+    if (++plays===1) throw new DOMException('Tap to play','NotAllowedError');
+    this.playing=true;
+  };
+  await narrator.speak();
+  assert.equal(recovery.at(-1),true);
+  const replay=narrator.speak({replay:true});
+  assert.equal(plays,2);
+  await replay;
+  assert.equal(clips.length,1);assert.equal(requests,1);assert.equal(recovery.at(-1),false);
+});
+
+test('returning to an interrupted cue reuses its clip and respects playback speed',async()=>{
+  const {clips}=setup();globalThis.fetch=async()=>response();
+  narrator.setRate(1.3);
+  await narrator.speak();narrator.suspend();await narrator.resume();
+  assert.equal(clips.length,2);assert.equal(clips[1].playbackRate,1.3);
+  narrator.setRate(1.5);assert.equal(clips[1].playbackRate,1.5);
+  clips[1].onended();narrator.suspend();await narrator.resume();
+  assert.equal(clips.length,2);
+});
+
+test('a failed combined report still plays the phase and leaves a visible retry',async()=>{
+  const {ctx,clips,recoveries}=setup();morning(ctx);ctx.allowFallback=false;
+  let recovered=false, combined=0;
+  globalThis.fetch=async url=>{
+    if(url.includes('morning=')){combined++;if(!recovered)return {ok:false};}
+    return response();
+  };
+  await narrator.speak();
+  assert.equal(clips.length,1);assert.equal(narrator.morningSpoken.size,0);
+  assert.equal(recoveries.at(-1),true);
+  clips[0].onended();assert.equal(recoveries.at(-1),true);
+  recovered=true;await narrator.speak({replay:true});
+  assert.equal(combined,2);assert.equal(narrator.morningSpoken.size,1);
+  assert.equal(recoveries.at(-1),false);
+});
+
+test('preparing a published dawn report under the transition shares the foreground request',async()=>{
+  const {ctx}=setup();morning(ctx);let requests=0,resolve;
+  globalThis.fetch=()=>{requests++;return new Promise(done=>{resolve=done;});};
+  narrator.prepare(ctx.state);const playback=narrator.speak();resolve(response());await playback;
+  assert.equal(requests,1);
+});
 test('morning report plays once before instructions, while explicit replay reuses its clip',async()=>{
   const {ctx,clips}=setup();morning(ctx);const urls=[];
   globalThis.fetch=async url=>{urls.push(url);return response();};

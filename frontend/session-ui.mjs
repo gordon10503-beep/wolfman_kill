@@ -15,7 +15,39 @@ export function bindVolume(narrator){
   if(button)button.onclick=()=>{if(voiceVolume()>0){sessionStorage.setItem('moonfall-volume-muted','true');}else{if(chosenVolume()===0)sessionStorage.setItem('moonfall-volume',sessionStorage.getItem('moonfall-volume-audible')||'1');sessionStorage.setItem('moonfall-volume-muted','false');}narrator.setVolume(voiceVolume());paint();};
   paint();
 }
-export function voteRecords(history=[]){
+export function voteRecords(history=[],state){
   if(!history.length)return '';
-  return `<section class="vote-records"><h3>公開票型<span class="english-subtext" lang="en">Who voted for whom</span></h3>${[...history].reverse().map(v=>`<details ${v===history.at(-1)?'open':''}><summary>第 ${v.day} 輪 · ${v.round==='runoff'?'加賽 / Runoff':'公投 / Vote'}</summary><div class="vote-ledger">${Object.entries(v.ballots).map(([seat,target])=>`<span>${esc(seat)} 號 → ${target===null?'棄權 / Abstain':`${esc(target)} 號 / Seat ${esc(target)}`}</span>`).join('')}</div></details>`).join('')}</section>`;
+  return `<section class="vote-records"><h3>公開票型<span class="english-subtext" lang="en">Who voted for whom</span></h3>${[...history].reverse().map(v=>`<details ${v===history.at(-1)?'open':''}><summary>第 ${v.day} 輪 · ${v.round==='runoff'?'加賽 / Runoff':'公投 / Vote'}</summary><div class="vote-ledger">${Object.entries(v.ballots).map(([seat,target])=>`<span>${seatLabel(state,seat)} → ${target===null?'棄權 / Abstain':seatLabel(state,target)}</span>`).join('')}</div></details>`).join('')}</section>`;
+}
+
+export function seatLabel(state, seat) {
+  const name = state?.room?.names?.[seat];
+  return name ? `#${esc(seat)} · ${esc(name)}` : `#${esc(seat)}`;
+}
+
+export function privateWolfVotes(info,state) {
+  if (!info?.choices) return '';
+  const waiting=info.wolves.filter(seat=>!Object.hasOwn(info.choices,seat)).map(seat=>seatLabel(state,seat));
+  const submitted=Object.entries(info.choices).map(([voter,target])=>
+    `${seatLabel(state,voter)} → ${target===null?'空刀 / Pass':seatLabel(state,target)}`);
+  return `等候中 · Waiting: ${waiting.join('、') || '—'}<br>已投票 · Voted: ${submitted.join(' · ') || '—'}`;
+}
+
+export function morningCaption(state) {
+  const report = state.morning_report;
+  const cue = `${state.phase}:${state.hunter??''}:${state.last_words_seat??''}`;
+  if (!report || report.cue !== cue) return '';
+  return `<p class="morning-report">${esc(report.zh)}<span class="english-subtext" lang="en">${esc(report.en)}</span></p>`;
+}
+
+export function participationPanel(state) {
+  const progress = state.room?.participation;
+  if (!progress) return '';
+  const ready = state.phase === 'reveal';
+  const list = seats => seats.map(seat => `<li>${seatLabel(state,seat)}</li>`).join('');
+  const doneLabel = ready ? '已準備 · Ready' : '已投票 · Voted';
+  const title = ready ? '身份確認 · Role check' : state.phase === 'runoff' ? '加賽 · Runoff' : '公投 · Village vote';
+  return `<section class="participation"><header><h3>${title}</h3><strong>${progress.done.length} / ${progress.done.length + progress.waiting.length}</strong></header>
+    <div><b>等候中 · Waiting</b><ul>${list(progress.waiting) || '<li>—</li>'}</ul></div>
+    <div><b>${doneLabel}</b><ul>${list(progress.done) || '<li>—</li>'}</ul></div></section>`;
 }

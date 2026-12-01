@@ -5,10 +5,10 @@ const names={public:'村莊討論 · Village chat',wolves:'狼隊密談 · Priva
 export class RoomChat{
   constructor({context,request}){Object.assign(this,{context,request});this.channels={};this.readThrough={};this.drafts={};this.active='public';this.generation=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){this.capture();this.panel?.close();delete this.channels.wolves;this.active='public';this.draw();}else this.sync();});}
   mount(root){
-    this.capture();this.root=root;this.generation++;
+    this.capture();if(this.root!==root)this.root?.replaceChildren();this.root=root;this.generation++;
     if(!root){this.stop();return;}
     if(this.game!==this.context().id){this.game=this.context().id;this.channels={};this.readThrough={};this.drafts={};this.active='public';}
-    root.innerHTML='<button type="button" class="chat-launcher" aria-label="開啟聊天室 / Open chat" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2v-7.5A8.5 8.5 0 0 1 10.5 3h2A8.5 8.5 0 0 1 21 11.5Z"/><path d="M7 11h10M7 15h6"/></svg><span>聊天<span lang="en">Chat</span></span><b class="chat-unread" hidden aria-hidden="true"></b></button>';
+    root.innerHTML='<button type="button" class="chat-launcher" aria-label="開啟聊天室 / Open chat" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2v-7.5A8.5 8.5 0 0 1 10.5 3h2A8.5 8.5 0 0 1 21 11.5Z"/><path d="M7 11h10M7 15h6"/></svg><span>聊天室<span lang="en">Room chat</span></span><b class="chat-unread" hidden aria-hidden="true"></b></button>';
     root.querySelector('button').onclick=()=>{this.resize?.();this.panel.showModal();this.setExpanded(true);this.draw();void this.sync();};
     if(!this.panel){
       const panel=this.panel=document.createElement('dialog');
@@ -74,7 +74,7 @@ export class RoomChat{
     if(tabs.innerHTML!==tabHTML)tabs.innerHTML=tabHTML;
     this.panel.querySelectorAll('[data-channel]').forEach(button=>button.onclick=()=>{this.capture();this.active=button.dataset.channel;this.draw();});
     const channel=this.channels[this.active],messages=this.panel.querySelector('.chat-messages');
-    const html=(channel?.messages||[]).map(m=>`<p><strong>${m.alias?esc(m.alias):m.seat===null?'觀眾 · Spectator':`${m.seat} 號 / Seat ${m.seat}`}</strong><span>${esc(m.text)}</span></p>`).join('')||'<p class="muted">還沒有訊息。 · No messages yet.</p>';
+    const html=(channel?.messages||[]).map(m=>`<p><strong>${m.alias?esc(m.alias):m.seat===null?'觀眾 · Spectator':`#${m.seat} ${esc(this.context().names?.[m.seat] || '')}`}</strong><span>${esc(m.text)}</span></p>`).join('')||'<p class="muted">還沒有訊息。 · No messages yet.</p>';
     if(messages.innerHTML!==html){const pinned=messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;messages.innerHTML=html;if(pinned)messages.scrollTop=messages.scrollHeight;}
     const area=this.panel.querySelector('textarea');if(area.value!==(this.drafts[this.active]||''))area.value=this.drafts[this.active]||'';area.disabled=!channel?.can_send;
     this.panel.querySelector('form button').disabled=!channel?.can_send;

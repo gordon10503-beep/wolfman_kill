@@ -14,8 +14,8 @@ export function simplifyHandoff(root,{debug,multi,seat,ready,total,viewer}){
   const stage=root.querySelector('#stage-action'),skip=root.querySelector('#skip-reveal');
   if(skip){skip.className='primary';skip.innerHTML='略過身份交接<span class="english-subtext" lang="en">Skip handoff</span>';actions.append(skip);}
   if(stage){stage.className=debug?'secondary':'primary';stage.innerHTML=`查看 ${seat} 號身份<span class="english-subtext" lang="en">View seat ${seat}’s role</span>`;actions.append(stage);}
-  if(mine)actions.append(mine);
   if(!debug&&ownAction)actions.append(ownAction);else ownAction?.remove();
+  if(mine)actions.append(mine);
   const privacy=root.querySelector(':scope > .fineprint');
   privacy?.remove();
   root.append(actions);

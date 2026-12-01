@@ -1,0 +1,181 @@
+/* Common controls for the lobby, table, archive and private action sheets. */
+:root { --accent-panel: #202d2d; }
+:root[data-theme="day"] { --accent-panel: #e8efe4; }
+.topbar, .panel, .table-panel, .room-panel, .role-card, .chronicle,
+.player-heading, dialog, .seat, .archive-card { border-color: var(--border); }
+.panel, .table-panel, .room-panel, .chronicle, dialog { border-radius: 16px; }
+button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid var(--green); outline-offset: 3px;
+}
+.setup-help, .participation { margin-block: 16px; padding: 16px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; }
+.setup-help summary { cursor: pointer; font-weight: 600; }
+.participation header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.participation h3 { margin: 0; font-size: 1.05rem; }
+.participation header strong { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--gold); }
+.participation > div { display: grid; grid-template-columns: minmax(90px,auto) 1fr; align-items: baseline; gap: 12px; margin-top: 12px; }
+.participation b { font-size: .85rem; color: var(--muted); }
+.participation ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; min-width: 0; }
+.participation li { background: var(--accent-panel); border-radius: 8px; padding: 4px 9px; overflow-wrap: anywhere; }
+.seat strong, .player-heading h1, .target-grid label span { overflow-wrap: anywhere; }
+.village .seat strong { font: 650 1rem/1.35 system-ui,sans-serif; letter-spacing: normal; }
+.chat-launcher { background: #ffbd86; color: #241625; border: 2px solid #fff0db; box-shadow: 0 4px 20px #0006; }
+.chat-launcher span { font-weight: 700; }
+.chat-launcher span span { opacity: 1; font-size: 12px; }
+.audio-recover { position: fixed; top: max(10px,env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 36; padding: 12px 18px; background: #ffc491; color: #211725; border: 1px solid #37243d; border-radius: 30px; white-space: nowrap; }
+.progress { overflow-x: auto; }
+#table-controls { display: none; }
+.phone-title { display: none; }
+#table-shortcuts { display: contents; }
+#table-chat:empty { display: none; }
+.playback-rate { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.playback-rate select { min-height: 44px; }
+.morning-report { padding: 10px 14px; color: var(--text); background: var(--accent-panel); border-radius: 8px; }
+[data-theme] :is(dialog, .narration, .ballot-row select, .share-url) { background-color: var(--panel); color: var(--text); }
+[data-theme] :is(.event, .narration p, dialog p, .icon-button, .progress span) { color: var(--muted); }
+[data-theme] .progress .current { color: var(--gold); }
+[data-theme] .winner-banner { background: linear-gradient(135deg,var(--panel),var(--accent-panel)); }
+[data-theme] :is(.table-panel,.stage-panel) { background: var(--panel); }
+[data-theme] .seat { background: var(--accent-panel); border-color: var(--border); }
+[data-theme] .seat strong { color: var(--text); }
+[data-theme] .seat small { color: var(--muted); }
+[data-theme] .seat .avatar { color: var(--green); border-color: var(--border); }
+[data-theme] .seat.my-seat { border: 2px solid var(--green); }
+[data-theme] .seat.dead { background: var(--panel); }
+[data-theme] :is(.topbar .brand,.stage-panel h2,.session-header h1,.player-heading h1,#private-dialog h2) { color: var(--text); }
+.quick-vote summary { min-height: 44px; padding: 10px 0; color: var(--gold); cursor: pointer; font-weight: 650; }
+.quick-vote summary span { font-size: .9em; }
+@media (min-width: 721px) {
+  .topbar.in-game { min-height: 68px; padding-block: 10px; }
+  .session-header { margin-bottom: 12px; justify-content: flex-start; text-align: start; }
+  .session-header > div { display: flex; align-items: baseline; gap: 18px; }
+  .session-header h1 { margin: 0; font-size: 26px; }
+  .session-header h1 .english-subtext { display: inline; margin-left: 5px; }
+  .session-header .round-label { font-size: 18px; color: var(--muted); }
+  .game-grid .stage-panel { align-self: start; }
+  .stage-panel .phase-symbol { margin: 4px auto; font-size: 30px; }
+  .stage-panel > .muted { min-height: 0; }
+  .stage-panel .primary, #private-dialog .primary { font-size: 16px; min-height: 48px; }
+  .stage-panel > #host-own-role { margin: 8px 0 0; }
+  .game-grid ~ .game-hero { margin-top: 18px; }
+}
+@media (max-width: 720px) {
+  .topbar, .topbar.in-game {
+    position: relative; z-index: 30; height: auto; min-height: 0;
+    padding: max(2px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 2px max(12px,env(safe-area-inset-left));
+    gap: 8px; justify-content: space-between;
+  }
+  .topbar .brand { min-height: 44px; }
+  .topbar .brand small { display: none; }
+  .topbar:has(#table-shortcuts button) { position: sticky; top: 0; background: var(--panel); }
+  .topbar:has(#table-shortcuts button) .brand { justify-content: center; min-width: 44px; }
+  .topbar:has(#table-shortcuts button) .brand > span { display: none; }
+  .topbar:has(#table-shortcuts button) { padding-inline: max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right)); gap: 4px; }
+  #table-shortcuts:has(button) { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  #table-shortcuts :is(.chat-launcher,.narrator-launcher) {
+    position: relative; inset: auto; display: flex; align-items: center; justify-content: center;
+    width: auto; min-width: 0; min-height: 44px; padding: 2px 6px; gap: 3px;
+    border-radius: 10px; box-shadow: none; transform: none;
+  }
+  #table-shortcuts svg { width: 18px; height: 18px; }
+  #table-shortcuts button > span { font: 650 14px/1.15 system-ui,sans-serif; }
+  #table-shortcuts [lang="en"] { display: block; font: 500 12px/1.1 system-ui,sans-serif; opacity: 1; }
+  #table-shortcuts .chat-unread { top: -2px; right: -3px; min-width: 16px; height: 16px; font-size: 10px; }
+  html:has(#table-shortcuts button) { scroll-padding-top: calc(54px + env(safe-area-inset-top)); }
+  .topbar #table-controls { display: inline-flex; align-items: center; min-height: 44px; padding: 3px 9px; font: 650 14px/1.15 system-ui,sans-serif; }
+  #table-controls small { display: block; font: 500 12px/1.1 system-ui,sans-serif; }
+  #table-controls[aria-expanded="false"] + .top-actions { display: none; }
+  .topbar #table-options {
+    position: absolute; top: 100%; right: max(8px,env(safe-area-inset-right));
+    width: min(26rem,calc(100% - 16px)); padding: 12px; gap: 8px;
+    max-height: calc(100dvh - 68px - env(safe-area-inset-top)); overflow: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 30px #0004;
+  }
+  .topbar #table-options .icon-button { font-size: 14px; min-height: 44px; }
+  #app { padding-top: 10px; padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
+  .hero { min-height: auto; }
+  .hero .lede, .hero-chip { display: none; }
+  .hero h1 { font-size: clamp(30px,8vw,44px); }
+  .stepper { flex-wrap: wrap; gap: 3px; }
+  .stepper button, .preset, .target-grid label span, .dialog-close { min-height: 44px; }
+  .stepper button { min-width: 36px; }
+  .game-hero { max-height: 110px; min-height: 0; }
+  .room-panel { padding: 14px; }
+  .stage-panel { scroll-margin-top: 12px; }
+  .game-grid { display: flex; flex-direction: column; }
+  .game-grid > .stage-panel { order: -1; position: static; }
+  .stage-panel .phase-symbol, #app:has(.session-header) > .game-hero, .player-shell > .player-scenery { display: none; }
+  .player-shell > .notice { margin-block: 8px; padding-block: 6px; }
+  .player-shell .player-heading { padding-block: 8px; }
+  .player-action-bottom:empty { display: none; }
+  .chat-launcher { min-width: 110px; min-height: 54px; right: max(12px,env(safe-area-inset-right)); border-radius: 16px; }
+  main:has(.chat-launcher) { padding-bottom: calc(94px + env(safe-area-inset-bottom)); }
+  .player-shell .player-action-bottom { position: static; transform: none; width: 100%; max-width: none; margin: 14px 0; }
+  .player-shell:has(.player-action-bottom button) :is(.chat-launcher,.narrator-launcher) { bottom: max(12px,env(safe-area-inset-bottom)); }
+  dialog input, dialog select, .room-form input, .chat-form textarea { font-size: 16px; }
+
+  /* Keep the cast, current turn and result ahead of decorative copy on phones. */
+  .hero:has(.hero-start) { padding: 14px; min-height: 0; }
+  .hero .lobby-title, .hero .zh, .section-heading .number, .section-heading .cast-heading + p { display: none; }
+  .hero .phone-title { display: block; }
+  .phone-title small { font: 500 16px/1.3 system-ui,sans-serif; letter-spacing: normal; }
+  .hero .hero-content h1 { margin: 0; font-size: 26px; line-height: 1.2; }
+  .hero .hero-guides { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 8px 0 0; gap: 8px; }
+  .hero .hero-guides .guide-launch { margin: 0; min-width: 0; padding: 5px; white-space: normal; font-size: 14px; min-height: 44px; line-height: 1.2; }
+  .hero-guides .guide-launch small { display: block; font-size: 12px; }
+  .section-heading { margin: 16px 0 8px; gap: 8px; }
+  #app > .play-modes { margin: 8px 0 12px; padding: 8px; }
+  .play-mode-track .play-mode { min-height: 48px; padding: 6px 2px; }
+  .play-mode-track .play-mode strong { font-size: 14px; }
+  .play-mode-track .english-subtext { font-size: 12px; margin-top: 2px; }
+  #app .session-header { margin: 0 0 8px; }
+  .session-header > div { display: flex; align-items: baseline; justify-content: space-between; width: 100%; gap: 8px; }
+  .session-header .eyebrow, .player-heading .turn-round { margin: 0; font: 600 14px/1.4 system-ui,sans-serif; letter-spacing: normal; color: var(--muted); }
+  .session-header h1 { margin: 0; font: 600 16px/1.4 system-ui,sans-serif; }
+  .session-header .table-title { display: none; }
+  .round-label .english-subtext { display: inline; margin-left: 4px; font-size: 13px; }
+  .progress { margin-bottom: 8px; padding: 2px; }
+  .progress span { padding: 4px 6px; line-height: 1.2; }
+  .progress span .english-subtext { margin-top: 2px; }
+  .seating-room { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; }
+  .seating-room h2, .seating-room .room-status:nth-of-type(2) { display: none; }
+  .seating-room .room-status { margin: 0; font-size: 14px; }
+  .seating-room #room-lobby { margin: 0; }
+  .game-grid { gap: 10px; }
+  .game-grid .stage-panel, .player-turn { padding: 14px; text-align: start; }
+  .player-turn { border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
+  .stage-panel > .eyebrow, .stage-panel > .fineprint { display: none; }
+  .stage-panel h2, .player-shell .player-heading h1 { margin: 2px 0 6px; font-size: 25px; line-height: 1.2; letter-spacing: normal; }
+  .stage-panel h2 .english-subtext { display: inline-block; margin: 0 0 0 6px; font-size: 15px; }
+  .player-shell .player-heading { text-align: start; padding: 0; margin: 0; }
+  .player-heading .turn-round { margin-bottom: 4px; }
+  .stage-panel > .muted, .player-shell .turn-instruction { min-height: 0; margin: 6px 0 10px; color: var(--text); font-size: 16px; line-height: 1.45; }
+  :is(.stage-panel,.player-heading,#private-dialog) .english-subtext { font-size: 14px; line-height: 1.35; opacity: 1; margin-top: 2px; }
+  .stage-panel .handoff-seat { margin: 6px 0; padding: 0; }
+  .stage-panel .handoff-seat strong { font-size: 42px; }
+  .stage-panel .handoff-progress, .stage-panel .handoff-privacy { margin: 6px 0; font-size: 14px; }
+  .stage-panel .timer { margin: 8px 0; font-size: 36px; }
+  .player-shell .player-action, .player-shell .player-action-bottom { max-width: none; margin: 8px 0 0; }
+  .stage-panel > #host-own-role { margin: 8px 0 0; }
+  #app :is(.primary,.stage-panel .secondary,#player-role,#room-lobby),
+  #private-dialog :is(.primary,.secondary) { font-size: 16px; font-weight: 650; min-height: 48px; line-height: 1.35; padding: 10px 14px; white-space: normal; }
+  .stage-panel .primary { margin: 6px 0 0; }
+  .player-ballot-status { margin: 8px 0; }
+  .participation, .table-panel { margin-block: 10px; padding: 12px; }
+  .participation > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 8px; }
+  .participation li { padding: 3px 7px; font-size: 14px; line-height: 1.35; }
+  .village { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-top: 10px; }
+  .village .seat { min-height: 0; padding: 8px; text-align: start; }
+  .village .avatar { float: right; width: 24px; height: 24px; margin: 0 0 0 4px; font-size: 14px; }
+  .village .seat small { font-size: 13px; line-height: 1.35; margin-top: 2px; }
+  .village .seat small:empty { display: none; }
+  #private-dialog { width: min(32rem,calc(100% - 16px)); max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 14px; overflow: auto; }
+  #private-dialog > .eyebrow { margin: 0 0 5px; letter-spacing: .04em; }
+  #private-dialog h2 { font-size: 24px; margin: 4px 0 8px; }
+  #private-dialog p { line-height: 1.45; margin-block: 6px; }
+  #private-dialog .target-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap: 8px; margin: 10px 0; }
+  #private-dialog .target-grid label > span { display: grid; align-content: center; min-height: 44px; padding: 6px; font-size: 16px; line-height: 1.25; }
+  #private-dialog form > .primary { position: sticky; bottom: 0; z-index: 2; margin: 6px 0 0; }
+  #private-dialog :is(input,select) { scroll-margin-bottom: 60px; }
+  #private-dialog .identity-art { width: min(34vw,130px); }
+  #private-dialog .room-error:empty { display: none; }
+}

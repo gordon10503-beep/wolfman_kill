@@ -1,8 +1,10 @@
 import asyncio
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 from backend.speech import Speech
+from backend.engine import NARRATION, NARRATION_EN
 
 
 def install(monkeypatch, stream):
@@ -18,6 +20,22 @@ def install(monkeypatch, stream):
 async def good_stream():
     await asyncio.sleep(0)
     yield {"type": "audio", "data": b"test-mp3"}
+
+
+def test_shipped_prompts_play_on_a_cold_server_during_a_provider_outage(tmp_path):
+    async def run():
+        speech = Speech(tmp_path, Path(__file__).resolve().parents[1] / "backend" / "prompts")
+        speech.blocked_until = float("inf")
+        for profile, script in (("original", NARRATION), ("narrator", NARRATION),
+                                ("english", NARRATION_EN), ("english_narrator", NARRATION_EN)):
+            for text in script.values():
+                assert len(await speech.synthesize(text, profile) or b"") > 1024
+        assert await speech.synthesize("昨晚是平安夜。 " + NARRATION["discussion"])
+        for seat in range(1, 17):
+            for phase in ("last_words", "discussion"):
+                assert await speech.synthesize(f"昨晚 {seat} 號 出局。 " + NARRATION[phase])
+        assert not list(tmp_path.iterdir())
+    asyncio.run(run())
 
 
 def test_memory_disk_cache_and_voice_keys(monkeypatch, tmp_path):

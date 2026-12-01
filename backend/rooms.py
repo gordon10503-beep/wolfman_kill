@@ -83,8 +83,24 @@ def turn_key(g):
 
 def public_room(g):
     n = g.get("network", {})
+    names = {str(m["seat"]): m["name"].strip() for m in n.get("members", {}).values()
+             if m["approved"] and m.get("name", "").strip()}
+    participation = None
+    if mode(g) == "multi":
+        if g["phase"] == "reveal":
+            eligible = [p["seat"] for p in g["players"]]
+            done = set(n.get("ready", []))
+        elif g["phase"] in ("vote", "runoff"):
+            eligible = voters(g)
+            done = {int(seat) for seat in n.get("ballots", {})}
+        else:
+            eligible = []
+            done = set()
+        if eligible:
+            participation = {"done": [s for s in eligible if s in done],
+                             "waiting": [s for s in eligible if s not in done]}
     # Nighttime completion never names the acting seat or reveals availability.
-    return {"mode": mode(g), "remote": remote(g), "connected": sum(m["approved"] for m in n.get("members", {}).values()),
+    return {"names": names, "participation": participation, "mode": mode(g), "remote": remote(g), "connected": sum(m["approved"] for m in n.get("members", {}).values()),
             "ready": len(n.get("ready", [])) if g["phase"] == "reveal" else None,
             "votes_received": len(n.get("ballots", {})) if g["phase"] in ("vote", "runoff") else None}
 

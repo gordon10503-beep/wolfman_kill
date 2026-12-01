@@ -12,10 +12,25 @@ import {RoomHost, startPlayer} from './rooms.mjs';
 import {roleCard,characterArt,focusRoleCard} from './role-cards.mjs';
 import {openArchive} from './archive.mjs';
 import {RoomChat} from './chat.mjs';
-import {actionLabel,hasPlayerAction,voiceVolume,bindVolume,voteRecords,wolfVoteSummary} from './session-ui.mjs';
+import {actionLabel,hasPlayerAction,voiceVolume,bindVolume,voteRecords,participationPanel,seatLabel,morningCaption,privateWolfVotes,wolfVoteSummary} from './session-ui.mjs';
 import {showGuide,updateGuideLabels} from './guide.mjs';
 const $ = (q, root = document) => root.querySelector(q);
 const app = $('#app');
+const toolbarToggle = $('#table-controls');
+toolbarToggle.onclick = () => {
+  const expanded = toolbarToggle.getAttribute('aria-expanded') === 'true';
+  toolbarToggle.setAttribute('aria-expanded', String(!expanded));
+};
+function closeToolbar(event) {
+  if (toolbarToggle.getAttribute('aria-expanded') !== 'true') return;
+  if (event.type === 'keydown') {
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+    toolbarToggle.focus();
+  } else if (event.target.closest('.topbar, dialog')) return;
+  toolbarToggle.setAttribute('aria-expanded','false');
+}
+document.addEventListener('pointerdown',closeToolbar);
+document.addEventListener('keydown',closeToolbar);
 const privateDialog = $('#private-dialog');
 $('#archive').onclick=openArchive;
 const playerPage = new URLSearchParams(location.hash.slice(1)).has('join') || new URLSearchParams(location.hash.slice(1)).has('player');
@@ -34,17 +49,26 @@ let debugRequest = 0;
 let debugControl=null;
 let hostPrivate=false,hostPlayerTurn=null,dayAbility='duel';
 const speakerId=crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
-let mainSpeaker=true,speakerBusy=false;
+let mainSpeaker=true,speakerRoom=null,speakerRequest=null,speakerRefreshAt=0;
 async function claimSpeaker(next=state) {
-  if(!session || session.viewer || playerPage || next?.room?.mode!=='multi'){mainSpeaker=true;return;}
-  if(speakerBusy)return;speakerBusy=true;
-  try{
-    session.speaker=speakerId;
-    const result=await api(`/api/games/${session.id}/speaker`,{method:'POST',body:JSON.stringify({device:speakerId})});
-    mainSpeaker=result.main;
-  }catch{mainSpeaker=false;}
-  finally{speakerBusy=false;}
-  if(!mainSpeaker){narrator.stop();const el=$('#voice-status');if(el)el.textContent='另一主裝置負責旁白 · Another main device is narrating';}
+  if(!session || session.viewer || playerPage || next?.room?.remote || next?.room?.mode!=='multi'){
+    speakerRoom=null;speakerRefreshAt=0;mainSpeaker=true;return;
+  }
+  const room=session.id;
+  if(speakerRoom===room && (speakerRequest || Date.now()<speakerRefreshAt))return speakerRequest;
+  speakerRoom=room;
+  session.speaker=speakerId;
+  const previousMain=mainSpeaker;
+  const request=api(`/api/games/${room}/speaker`,{method:'POST',body:JSON.stringify({device:speakerId})})
+    .then(result=>result.main).catch(()=>false);
+  speakerRequest=request;
+  const owns=await request;
+  if(speakerRoom!==room || speakerRequest!==request)return;
+  speakerRequest=null;
+  mainSpeaker=owns;
+  speakerRefreshAt=Date.now()+(owns?10000:2000);
+  if(!owns){narrator.stop();const el=$('#voice-status');if(el)el.textContent='另一主裝置負責旁白 · Another main device is narrating';}
+  else if(!previousMain && next===state && !document.hidden)narrator.speak();
 }
 let speechLanguage = sessionStorage.getItem('moonfall-speech-language') === 'en' ? 'en' : 'yue';
 function preferredVoice(language) {
@@ -98,9 +122,10 @@ function applyDebugControl(){
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(message) { setBilingualText($('#toast'), message); $('#toast').classList.add('show'); clearTimeout(toastTimeout); toastTimeout = setTimeout(() => $('#toast').classList.remove('show'), 5000); }
 
-const narrator = new Narrator({context:()=>({enabled:voice && mainSpeaker && !(session?.viewer && state?.room?.mode==='multi') && !playerPage,state,session,profile:voiceProfile,language:speechLanguage,allowFallback,volume:voiceVolume()}),status:text=>{const el=$('#voice-status');if(el)setBilingualText(el,text);}});
+const narrator = new Narrator({recovery:show=>{document.querySelector('#audio-recover').hidden=!show;},context:()=>({enabled:!document.hidden && voice && mainSpeaker && !(session?.viewer && state?.room?.mode==='multi') && !playerPage,state,session,profile:voiceProfile,language:speechLanguage,allowFallback,volume:voiceVolume()}),status:text=>{const el=$('#voice-status');if(el)setBilingualText(el,text);}});
 bindVolume(narrator);
-const hostChat=new RoomChat({context:()=>({id:session?.id,enabled:!!state?.room?.remote,phase:state?.phase}),request:(suffix,body)=>api(`/api/games/${session.id}/chat${suffix}${body?'':`&debug=${debugEnabled&&!session.viewer}`}`,body?{method:'POST',body:JSON.stringify({...body,debug:debugEnabled&&!session.viewer})}:{})});
+$('#audio-recover').onclick=()=>narrator.speak({replay:true});
+const hostChat=new RoomChat({context:()=>({id:session?.id,enabled:!!state?.room?.remote,phase:state?.phase,names:state?.room?.names}),request:(suffix,body)=>api(`/api/games/${session.id}/chat${suffix}${body?'':`&debug=${debugEnabled&&!session.viewer}`}`,body?{method:'POST',body:JSON.stringify({...body,debug:debugEnabled&&!session.viewer})}:{})});
 const roomHost = new RoomHost({api,session:()=>session,refresh:()=>refresh(),dialog:$('#room-dialog')});
 async function api(path, options = {}) {
   const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 15000);
@@ -132,7 +157,8 @@ async function setState(next, starting = false) {
   const changed = narrationChanged(state,next);
   const sweep = shouldSweep(state?.phase, next.phase, starting);
   const sky = skyChange(state?.phase, next.phase);
-  const render = () => { state = next; renderGame(); if(sweep)window.scrollTo(0,0); loadDebug(); coverTimer.enter(); if (changed) narrator.speak(); };
+  if (changed && (sweep || sky) && !(session.viewer && next.room?.mode==='multi')) narrator.prepare(next);
+  const render = () => { state = next; renderGame(); if(sweep)window.scrollTo(0,0); loadDebug(); coverTimer.enter(); if (changed) { if (document.hidden) narrator.suspend(true); else narrator.speak(); } };
   if (sweep) await wolfSweep(render);
   else if(sky) await skySweep(render,sky);
   else render();
@@ -164,6 +190,7 @@ async function refresh() {
   try {
     const next = await api(`/api/games/${session.id}`);
     if (!state || next.version !== state.version) { closePrivate(); await setState(next); }
+    if(!document.hidden && narrator.interrupted){await claimSpeaker(state);narrator.resume();}
     return true;
   } catch (e) { toast(e.message); return false; }
   finally { pollBusy = false; }
@@ -174,9 +201,9 @@ function setup() {
   applyTheme('lobby'); updateDebugButton(); ++debugRequest;
   $('#session-tools').replaceChildren(); $('#session-tools').hidden=true;
   $('.topbar').classList.remove('in-game');
-  app.innerHTML = `<section class="hero"><div class="hero-content"><p class="eyebrow">A SOCIAL DEDUCTION RITUAL</p><h1>When the moon rises,<br><em>trust no one.</em></h1><p class="zh">天黑請閉眼，故事即將開始。</p><p class="lede">Gather your friends. Keep your secrets.<br>Your Cantonese game master takes care of the night.</p><span class="hero-chip"><i></i> 5–16 PLAYERS <span> / </span> ONE SHARED NIGHT</span><div class="hero-guides"><button class="icon-button guide-launch" id="learn-game" type="button"><span aria-hidden="true">?</span> 玩法指南 · How to play</button><button class="icon-button guide-launch" id="learn-archive" type="button">▤ 角色圖鑑 · Character archive</button></div></div><span class="hero-mark">Somewhere in the village, wolves are waiting.</span><button class="primary hero-start" id="hero-start" type="button"><span>開始遊戲 · Start game</span><span aria-hidden="true">↗</span></button></section>
+  app.innerHTML = `<section class="hero"><div class="hero-content"><h1><span class="lobby-title">When the moon rises,<br><em>trust no one.</em></span><span class="phone-title">開設遊戲 <small lang="en">Game setup</small></span></h1><p class="zh">天黑請閉眼，故事即將開始。</p><p class="lede">Gather your friends. Keep your secrets.<br>Your Cantonese game master takes care of the night.</p><span class="hero-chip"><i></i> 5–16 PLAYERS <span> / </span> ONE SHARED NIGHT</span><div class="hero-guides"><button class="icon-button guide-launch" id="learn-game" type="button"><span aria-hidden="true">?</span> 玩法指南 · How to play</button><button class="icon-button guide-launch" id="learn-archive" type="button">角色圖鑑 <small lang="en">Role archive</small></button></div></div><button class="primary hero-start" id="hero-start" type="button"><span>開始遊戲 · Start game</span><span aria-hidden="true">↗</span></button></section>
   <div class="section-heading"><div><div class="cast-heading"><h2><span class="number">01 /</span> Assemble the village <span class="muted">集結村莊</span></h2><button type="button" class="icon-button cast-expand" id="cast-expand" aria-haspopup="dialog" aria-controls="role-picker" aria-label="選擇特殊角色 / Choose special characters" title="選擇特殊角色 / Choose special characters"><span aria-hidden="true">＋</span><span>額外角色<span class="english-subtext" lang="en">Extra characters</span></span></button></div><p>Choose your cast. Every seat has a secret to keep.</p></div><div class="presets">${[6,9,12].map(n=>`<button class="preset ${JSON.stringify(counts)===JSON.stringify(cast(presets[n]))?'active':''}" data-preset="${n}">${n} 人局</button>`).join('')}</div></div>
-  <div class="setup-grid"><section><div id="cast-grid" class="role-grid ${selectedExtraRoles.size?'cast-selected':'cast-compact'}">${Object.keys(labels).filter(r=>selectedExtraRoles.has(r)||!extraRoles.includes(r)).map(r=>`<article class="role-card">${characterArt(r,'cast')}<h3>${labels[r]}</h3><small>${englishRoleLabels[r]}</small><div class="stepper"><button data-role="${r}" data-delta="-1" aria-label="減少${labels[r]} / Fewer ${r}">−</button><output aria-label="${labels[r]}人數 / ${r} count">${counts[r]}</output><button data-role="${r}" data-delta="1" aria-label="增加${labels[r]} / More ${r}">+</button></div></article>`).join('')}</div><p class="cast-balance">狼人陣營 ${Object.entries(counts).reduce((n,[r,c])=>n+(wolfRoles.includes(r)?c:0),0)} · 好人陣營 ${Object.entries(counts).reduce((n,[r,c])=>n+(!wolfRoles.includes(r)?c:0),0)}<span class="english-subtext" lang="en">Wolf-side roles count together and must remain fewer than the good side.</span></p><div class="setup-note"><span>☾</span><span>身份由系統隨機分配，每人私下查看自己的身份。<br>主持人亦可參與。同場由主裝置旁白；遠端各自播放，並可文字討論。亦可切換單機交接。<span class="english-subtext" lang="en">The host plays too. In person, one device narrates; remote players have their own narration and text chat. Shared-device play is also available.</span></span></div>${privacyReminder()}<div class="steps"><div class="step"><span class="n">I.</span><div><strong>Take your seat · 入座</strong><p>設定角色，集結你的村莊。</p></div></div><div class="step"><span class="n">II.</span><div><strong>Keep your secret · 守密</strong><p>輪流揭開只屬於你的身份。</p></div></div><div class="step"><span class="n">III.</span><div><strong>Survive the night · 生存</strong><p>跟隨語音，尋找藏身的狼人。</p></div></div></div></section>
+  <div class="setup-grid"><section><div id="cast-grid" class="role-grid ${selectedExtraRoles.size?'cast-selected':'cast-compact'}">${Object.keys(labels).filter(r=>selectedExtraRoles.has(r)||!extraRoles.includes(r)).map(r=>`<article class="role-card">${characterArt(r,'cast')}<h3>${labels[r]}</h3><small>${englishRoleLabels[r]}</small><div class="stepper"><button data-role="${r}" data-delta="-1" aria-label="減少${labels[r]} / Fewer ${r}">−</button><output aria-label="${labels[r]}人數 / ${r} count">${counts[r]}</output><button data-role="${r}" data-delta="1" aria-label="增加${labels[r]} / More ${r}">+</button></div></article>`).join('')}</div><p class="cast-balance">狼人陣營 ${Object.entries(counts).reduce((n,[r,c])=>n+(wolfRoles.includes(r)?c:0),0)} · 好人陣營 ${Object.entries(counts).reduce((n,[r,c])=>n+(!wolfRoles.includes(r)?c:0),0)}<span class="english-subtext" lang="en">Wolf-side roles count together and must remain fewer than the good side.</span></p><details class="setup-help"><summary>首次遊玩？ · First game?</summary><div class="setup-note"><span>☾</span><span>身份由系統隨機分配，每人私下查看自己的身份。<br>主持人亦可參與。同場由主裝置旁白；遠端各自播放，並可文字討論。亦可切換單機交接。<span class="english-subtext" lang="en">The host plays too. In person, one device narrates; remote players have their own narration and text chat. Shared-device play is also available.</span></span></div>${privacyReminder()}</details></section>
   <aside class="panel house-rules"><details id="rules-disclosure"><summary class="rules-heading"><p class="eyebrow">YOUR TABLE, YOUR RULES</p><h3>今晚的約定<span class="english-subtext" lang="en">Tonight’s house rules</span></h3><p class="muted">Settle the rules before the first night.</p><span class="rules-chevron" aria-hidden="true">⌄</span><span id="rules-summary" class="rules-summary"></span></summary><div class="rules-settings"><label class="rule-line">語音語言<select id="speech-language"><option value="yue">廣東話 Cantonese</option><option value="en">English 英語</option></select></label><fieldset class="play-modes"><legend>遊玩方式<span class="english-subtext" lang="en">Play mode · choose one</span></legend><div class="play-mode-track">${[['single','共用一部裝置','Shared device','輪流查看身份，由同一部裝置主持。','Pass one device around; it narrates the game.'],['multi','同場各用手機','In-person phones','每人用自己的手機，一部主裝置播放旁白。','Each player uses a phone; only the main device narrates.'],['remote','遠端連線','Remote play','每人自行播放旁白，並設文字聊天。','Each device narrates independently, with text chat.']].map(([value,zh,en,tip,tipEn])=>`<label class="play-mode"><input type="radio" name="play-mode" value="${value}" ${value==='remote'?'checked':''}><span><strong>${zh}<span class="english-subtext" lang="en">${en}</span></strong><small>${tip}<span class="english-subtext" lang="en">${tipEn}</span></small></span></label>`).join('')}</div><p class="play-mode-description" id="play-mode-description" aria-live="polite"></p></fieldset><label class="rule-line">娛樂模式<input id="fun-mode" type="checkbox"></label><p class="fineprint">娛樂模式可重複任何特殊角色；狼人仍須少於好人。</p><p class="fineprint">同角色按座位順序逐一操作，每位女巫有獨立藥水。</p><label class="rule-line">啟用遺言<input id="last-words" type="checkbox" checked></label><p class="fineprint">首夜死亡及白天被票出局者有遺言；白天被技能帶走及第二晚起死亡者沒有。<span class="english-subtext" lang="en">First-night casualties and voted-out players get last words. Daytime skill victims and deaths from night two onward do not.</span></p><label class="rule-line">允許狼人空刀<input id="wolf-abstain" type="checkbox" checked></label><label class="rule-line">女巫每晚限用一瓶藥<input id="potion-limit" type="checkbox" checked></label><p class="fineprint">關閉後可同晚使用雙藥；每種藥全局仍限一次。<span class="english-subtext" lang="en">Turn off to use both potions on the same night. Each potion remains single-use per game.</span></p><label class="rule-line">守護與解藥同中會出局<span class="english-subtext" lang="en">Protection + antidote causes death</span><input id="guard-save-conflict" type="checkbox" checked></label><label class="rule-line">女巫可以自救<input id="self-save" type="checkbox" checked></label><label class="rule-line">女巫被刀當晚可行動<input id="witch-acts" type="checkbox" checked></label><label class="rule-line">狼人達到平票人數即勝<input id="parity" type="checkbox" checked></label><label class="rule-line">討論時間（秒）<input id="duration" type="number" min="15" max="600" value="90"></label></div></details><button class="primary start-button" id="create"><span>Begin the night · 開始遊戲</span><span>↗</span></button><p class="fineprint"><span id="total">${Object.values(counts).reduce((a,b)=>a+b,0)}</span> players at the table · 自動儲存進度</p><p id="setup-error" class="action-error" role="alert"></p></aside></div>`;
   app.querySelector('.section-heading').after(app.querySelector('.play-modes'));
   app.querySelector('.play-modes').addEventListener('change',updateRuleSummary);
@@ -241,25 +268,26 @@ function renderGame() {
   $('.local-badge').textContent=state.room?.remote?'遠端遊戲 · REMOTE TABLE':multi?'連線房間 · CONNECTED TABLE':'本地遊戲 · LOCAL TABLE';
   applyTheme(themeForPhase(p)); updateDebugButton();
   const stages = [['reveal','身份'],['wolves','狼人'],['hidden_wolf','隱狼'],['wolf_beauty','狼美人'],['witch','女巫'],['seer','預言家'],['guard','守衛'],['gravedigger','守墓人'],['dawn','天亮'],['discussion','討論'],['vote','投票']].filter(([key])=>!['guard','gravedigger','hidden_wolf','wolf_beauty'].includes(key)||state.role_counts?.[key]);
-  if(p==='last_words')stages.splice(5,0,['last_words','遺言']);
+  if(p==='last_words')stages.splice(stages.findIndex(([key])=>key==='discussion'),0,['last_words','遺言']);
   const actualStage = p==='runoff'?'vote':['hunter','wolf_king_shot'].includes(p)?'dawn':p;
   const living = state.players.filter(p=>p.alive).length;
   $('.topbar').classList.add('in-game');
   $('#session-tools').hidden=false;
   $('#session-tools').innerHTML = !session.viewer ? '<button class="icon-button" id="audience">↗ 觀眾畫面<span class="english-subtext" lang="en">Audience view</span></button><button class="icon-button" id="new-game">＋ 新遊戲<span class="english-subtext" lang="en">New game</span></button>' : '<span class="status-pill">觀眾 · AUDIENCE</span>';
-  app.innerHTML = `<div class="session-header"><div><p class="eyebrow">${session.viewer?'THE VILLAGE VIEW':'THE GAME MASTER’S TABLE'}</p><h1>村莊紀事 <span class="muted">/ 第 ${state.day} ${night?'晚':'輪'}</span></h1></div></div>
+  app.innerHTML = `<header class="session-header"><div><p class="eyebrow">${session.viewer?'觀眾 · Audience':'主持人 · Host'}</p><h1><span class="table-title">村莊紀事</span> <span class="round-label">第 ${state.day} ${night?'晚':'輪'}<span class="english-subtext" lang="en">${night?'Night':'Round'} ${state.day}</span></span></h1></div></header>
   ${p==='finished'?`<div class="winner-banner"><p class="eyebrow">THE TRUTH, AT LAST</p><h2>${{village:'好人陣營勝利',wolves:'狼人陣營勝利',draw:'雙方全滅 · 平局'}[state.winner]}</h2><p>月落之後，每個秘密都有了答案。完整身份與死亡原因已公開。</p></div>`:`<div class="progress">${stages.map(([key,text])=>`<span class="${key===actualStage?'current':''}">${text}</span>`).join('')}</div>`}
   ${session.viewer?'<div class="viewer-note">這是公開觀眾畫面。私人行動與查驗結果不會出現在這裡。每 3 秒同步。</div>':''}
-  <div class="game-hero"><span>${night?'The woods are quiet. Too quiet.':'A new light. The same secrets.'}</span><small>${night?'血月之下，請閉上眼睛。':'晨光已至，請睜開眼睛。'}</small></div>
+
   ${debug?'<section id="debug-panel" class="debug-panel" aria-label="DEBUG 主持人身份表 / Host role sheet"></section>':''}
-  <div class="game-grid"><section><div class="table-panel"><div class="table-top"><p class="eyebrow">THE VILLAGE <span class="muted">/ 村莊座位</span></p><span class="live-count"><i></i>${living} / ${state.players.length} 存活 <span class="count-en" lang="en">/ Alive</span></span></div><div class="village">${state.players.map(pl=>`<article class="seat ${!pl.alive?'dead':''} ${wolfRoles.includes(pl.role)?'revealed-wolf':''}"><div class="avatar">${p==='finished'?symbols[pl.role]:pl.revealed_role?symbols[pl.revealed_role]:'♙'}</div><strong>SEAT ${String(pl.seat).padStart(2,'0')} · ${pl.seat} 號</strong><small>${chineseSeatText(pl,p==='finished',state.events)}</small><small class="seat-english" lang="en">${englishSeatText(pl,p==='finished',state.events)}</small></article>`).join('')}</div></div>
+  <div class="game-grid"><section><div class="table-panel"><div class="table-top"><p class="eyebrow">THE VILLAGE <span class="muted">/ 村莊座位</span></p><span class="live-count"><i></i>${living} / ${state.players.length} 存活 <span class="count-en" lang="en">/ Alive</span></span></div><div class="village">${state.players.map(pl=>`<article class="seat ${!pl.alive?'dead':''} ${wolfRoles.includes(pl.role)?'revealed-wolf':''}"><div class="avatar">${p==='finished'?symbols[pl.role]:pl.revealed_role?symbols[pl.revealed_role]:'♙'}</div><strong>${seatLabel(state,pl.seat)}</strong><small>${chineseSeatText(pl,p==='finished',state.events)}</small><small class="seat-english" lang="en">${englishSeatText(pl,p==='finished',state.events)}</small></article>`).join('')}</div></div>
   <div class="narration"><span class="sigil">◖</span><div><span class="micro">THE NARRATOR · 語音主持</span><p>${escape(speechLanguage==='en'?state.narration_en:state.narration)}</p><div class="voice-settings"><label for="speech-language">語音語言</label><select id="speech-language"><option value="yue">廣東話 Cantonese</option><option value="en">English 英語</option></select><label for="voice-profile">聲線</label><select id="voice-profile"><option value="original">原版廣東話女聲</option><option value="narrator">廣東話男聲（較慢）</option></select><label class="voice-fallback"><input id="voice-fallback" type="checkbox">允許本機備用語音（較機械）</label></div><small id="voice-status">${voice?'語音已啟用':'語音關閉 · 可按右上角啟用'}</small></div></div>
   <section class="chronicle"><h3>Day & night chronicle <span class="muted">日夜紀行</span></h3>${[...state.events].reverse().map(e=>`<div class="event"><time>ROUND ${String(e.day).padStart(2,'0')}</time><span>${escape(e.text)}</span></div>`).join('')}</section></section>
   <aside class="panel stage-panel ${p==='reveal'?'handoff-stage':''}"><p class="eyebrow">${p==='finished'?'THE EPILOGUE':night?'THE NIGHT RITUAL':'THE NEXT CHAPTER'}</p><div class="phase-symbol" aria-hidden="true">${({reveal:'✧',wolves:'☾',witch:'⚗',seer:'✧',guard:'⛨',gravedigger:'✝',dawn:'☼',hidden_wolf:'☾',wolf_beauty:'♡',wolf_king_shot:'♛',hunter:'⌖',last_words:'✎',discussion:'☼',vote:'⚖',runoff:'⚖',finished:'☾'})[p]}</div><h2>${names[p]}</h2>${state.role_turn?`<p class="notice">同角色回合 ${state.role_turn.number} / ${state.role_turn.total}<span class="english-subtext" lang="en">Role turn ${state.role_turn.number} of ${state.role_turn.total} · Take turns in seat order</span></p>`:''}${p==='reveal'?`<div class="handoff-seat" aria-label="${state.reveal_seat} 號玩家 / Player ${state.reveal_seat}"><span class="handoff-seat-label">目前玩家 · CURRENT PLAYER</span><strong>${state.reveal_seat}</strong></div>`:''}<p class="muted">${descriptions[p]}</p>${p==='reveal'?`<p class="notice">現在輪到 ${state.reveal_seat} 號玩家。其他人請移開視線。</p>`:''}${['hunter','wolf_king_shot'].includes(p)?`<p class="notice">${p==='hunter'?'獵人 · Hunter':'狼王 · Wolf King'}：${state.hunter}</p>`:''}${p==='last_words'?`<div class="handoff-seat"><span class="handoff-seat-label">遺言座位 · LAST WORDS</span><strong>${state.last_words_seat}</strong></div>`:''}${p==='runoff'?`<p class="notice">平票座位：${state.runoff.join('、')} 號</p>`:''}
   ${p==='discussion'?(debug?'<p class="notice">DEBUG：略過討論倒數，可直接進入投票。</p>':'<div class="timer" id="timer">01:30</div><div class="timer-controls"><button class="icon-button" id="timer-toggle">開始計時</button><button class="icon-button" id="timer-reset">重設</button></div>'):''}
   ${!session.viewer && ['vote','runoff'].includes(p)?countedVoteMarkup():''}
   ${!session.viewer && p!=='finished'?`<button class="primary" id="stage-action">${({reveal:'私下查看身份 ↗',wolves:'狼人私人行動 ↗',witch:'女巫私人行動 ↗',seer:'預言家私人行動 ↗',hidden_wolf:'隱狼私人確認 · Hidden Wolf ↗',wolf_beauty:'狼美人魅惑 · Wolf Beauty ↗',wolf_king_shot:'狼王的最後一槍 · Wolf King ↗',guard:'守衛私人行動 · Guardian ↗',gravedigger:'守墓人私人行動 · Gravedigger ↗',dawn:'公布昨晚結果 →',hunter:'決定最後一槍 ↗',discussion:'開始投票 →',last_words:'遺言結束，繼續 →',vote:'逐票記錄（可選） ↗',runoff:'逐票記錄（可選） ↗'})[p]}</button>`:''}
-  ${session.viewer?'<p class="notice">等待主持人推進遊戲。</p>':'<p class="fineprint">私人畫面不會讀出秘密。<br>切換分頁時會自動遮蔽。</p>'}<button class="secondary" id="replay">↻ 重播公開旁白</button></aside></div>`;
+  ${session.viewer?'<p class="notice">等待主持人推進遊戲。</p>':'<p class="fineprint">私人畫面不會讀出秘密。<br>切換分頁時會自動遮蔽。</p>'}<button class="secondary" id="replay">↻ 重播公開旁白</button></aside></div>
+  <div class="game-hero"><span>${night?'The woods are quiet. Too quiet.':'A new light. The same secrets.'}</span><small>${night?'血月之下，請閉上眼睛。':'晨光已至，請睜開眼睛。'}</small></div>`;
   if(p==='discussion' && !session.viewer && (!multi||debug) && state.role_counts?.knight){const duel=document.createElement('button');duel.className='secondary';duel.textContent='騎士決鬥 · Knight’s duel';duel.onclick=()=>openPrivate('duel');$('.stage-panel').append(duel);}
   if(p==='discussion' && !session.viewer && (!multi||debug) && state.role_counts?.white_wolf_king){const explode=document.createElement('button');explode.className='secondary';explode.textContent='白狼王自爆 · White Wolf King explosion';explode.onclick=()=>openPrivate('explode');$('.stage-panel').append(explode);}
   $('#stage-action')?.addEventListener('click',()=>{if(p==='last_words')action('last_words_done');else if(p==='dawn')action('dawn');else if(p==='discussion')action('vote');else if(['vote','runoff'].includes(p))openBallots();else openPrivate();});
@@ -294,27 +322,30 @@ function renderGame() {
   if(!session.viewer){
     const control=document.createElement('button');control.className='icon-button';control.id='room-manage';control.textContent='房間／切換裝置 · Room / devices';control.onclick=()=>roomHost.open();$('#session-tools').prepend(control);
     if(multi){
-      const mine=document.createElement('button');mine.className='secondary';mine.id='host-own-role';mine.textContent='查看我的身份 · View my role';mine.onclick=()=>openHostPrivate(true);$('.stage-panel').prepend(mine);
-      api(`/api/games/${session.id}/host-player`).then(info=>{if($('#host-own-role'))$('#host-own-role').textContent=`查看我的身份 · View my role · ${info.seat} 號 / Seat ${info.seat}`;if($('#host-own-action')){$('#host-own-action').hidden=!info.can_act;$('#host-own-action').textContent=actionLabel(p,info.day_action);}}).catch(e=>toast(e.message));
-      const panel=document.createElement('section');panel.className='room-panel';panel.innerHTML=`<h2>各用手機 · Multi device</h2><p class="room-status">已批准 ${state.room.connected} / ${state.players.length} 位玩家 · Players approved${p==='reveal'?` · 已準備 ${state.room.ready} / ${state.players.length} Ready`:''}${['vote','runoff'].includes(p)?` · 已投票 ${state.room.votes_received} / ${state.voters?.length??living} Votes received`:''}</p><p class="room-status">主裝置播放旁白及推進公開階段。玩家在自己手機操作。<span class="english-subtext" lang="en">This main device narrates and controls public phases. Players act on their own phones.</span></p><button class="secondary" id="room-lobby">邀請／批准玩家 · Invite / approve players</button>`;
-      $('.session-header').before(panel);$('#room-lobby').onclick=()=>roomHost.open();
+      const mine=document.createElement('button');mine.className='secondary';mine.id='host-own-role';mine.textContent='查看我的身份 · View my role';mine.onclick=()=>openHostPrivate(true);$('.stage-panel').append(mine);
+      api(`/api/games/${session.id}/host-player`).then(info=>{if($('#host-own-role'))$('#host-own-role').textContent=`#${info.seat} · 我的身份 / My role`;if($('#host-own-action')){$('#host-own-action').hidden=!info.can_act;$('#host-own-action').textContent=actionLabel(p,info.day_action);}}).catch(e=>toast(e.message));
+      const panel=document.createElement('section');panel.className='room-panel';panel.innerHTML=`<h2>各用手機 · Multi device</h2><p class="room-status">已入座 ${state.room.connected} / ${state.players.length} · Players seated</p><p class="room-status">主裝置播放旁白及推進公開階段。玩家在自己手機操作。<span class="english-subtext" lang="en">This main device narrates and controls public phases. Players act on their own phones.</span></p><button class="secondary" id="room-lobby">邀請／批准 · Invite / approve</button>`;
+      if(p==='reveal' && state.room.connected<state.players.length){panel.classList.add('seating-room');$('.session-header').after(panel);}else $('.game-grid').after(panel);$('#room-lobby').onclick=()=>roomHost.open();
       if(!debug && ['reveal','wolves','witch','seer','guard','gravedigger','hidden_wolf','wolf_beauty','hunter','wolf_king_shot','vote','runoff'].includes(p)){
         $('#stage-action')?.remove();$('.quick-vote')?.remove();$('.handoff-stage .handoff-seat')?.remove();$('.handoff-stage .notice')?.remove();
-        $('.stage-panel > .muted').innerHTML='等待玩家手機操作。<span class="english-subtext" lang="en">Waiting for the players’ devices.</span>';
+        $('.stage-panel > .muted').innerHTML=['vote','runoff'].includes(p)
+          ? '每人用自己的裝置投票。<span class="english-subtext" lang="en">Vote on your own device.</span>'
+          : '請跟隨本輪指示。<span class="english-subtext" lang="en">Follow the instructions for this turn.</span>';
       }
       if(debug){const note=document.createElement('p');note.className='notice';note.id='solo-debug-note';note.innerHTML='單人 DEBUG：可在主裝置代操作所有角色、略過身份交接及討論，並輸入投票結果。無須玩家加入。<span class="english-subtext" lang="en">Solo DEBUG: act for every role on this device, skip reveals/discussion and enter vote results. No joined players required.</span>';{const help=document.createElement('details');help.className='solo-debug-help';help.innerHTML='<summary>單人除錯指南<span lang="en">Solo DEBUG guide</span></summary>';help.append(note);$('.game-grid').before(help);}}
-      if(hasPlayerAction(p)){const ownAction=document.createElement('button');ownAction.className='primary';ownAction.id='host-own-action';ownAction.textContent=actionLabel(p);ownAction.onclick=()=>openHostPrivate(false);$('.stage-panel').append(ownAction);}
+      if(hasPlayerAction(p)){const ownAction=document.createElement('button');ownAction.className='primary';ownAction.id='host-own-action';ownAction.textContent=actionLabel(p);ownAction.onclick=()=>openHostPrivate(false);mine.before(ownAction);}
       $('#replay').hidden=false;
     }
   } else if(multi){$('#replay').hidden=true;$('.voice-settings').hidden=true;}
-  const table=$('.table-panel'),record=$('.chronicle');if(table&&record){table.before(record);record.insertAdjacentHTML('afterend',voteRecords(state.vote_history));}
-  if(state.room?.remote){const chat=document.createElement('section');chat.className='room-chat';chat.id='host-chat';$('.game-grid > section').prepend(chat);hostChat.mount(chat);}else hostChat.mount(null);
+  $('.stage-panel h2')?.insertAdjacentHTML('afterend',morningCaption(state));
+  const table=$('.table-panel'),record=$('.chronicle');if(table&&record){table.after(record);table.insertAdjacentHTML('beforebegin',participationPanel(state));record.insertAdjacentHTML('afterend',voteRecords(state.vote_history,state));}
+  hostChat.mount(state.room?.remote ? $('#table-chat') : null);
   if(state.room?.remote){const note=$('.room-panel .room-status:nth-of-type(2)');if(note)note.innerHTML='遠端模式：每位玩家自行控制語音及音量，使用文字討論。<span class="english-subtext">Remote mode: each player controls their own narration and volume, with text discussion.</span>';}
   if(p==='reveal')simplifyHandoff($('.stage-panel'),{debug,multi,seat:state.reveal_seat,ready:multi?state.room.ready:state.reveal_seat-1,total:state.players.length,viewer:session.viewer});
-  bilingualize(app);mountNarratorPanel($('.narration'),$('#replay'));
+  bilingualize(app);mountNarratorPanel($('.narration'),$('#replay'),multi && session.viewer ? null : narrator);
 }
 function targetChoices(seats, optional=true) {
-  return `<div class="target-grid">${seats.map(s=>`<label><input type="radio" name="target" value="${s}" ${!optional?'required':''}><span>${s} 號</span></label>`).join('')}${optional?'<label class="pass"><input type="radio" name="target" value="" checked><span>不選擇目標 / 放棄</span></label>':''}</div>`;
+  return `<div class="target-grid">${seats.map(s=>`<label><input type="radio" name="target" value="${s}" ${!optional?'required':''}><span>${seatLabel(state,s)}</span></label>`).join('')}${optional?'<label class="pass"><input type="radio" name="target" value="" checked><span>不選擇目標 / 放棄</span></label>':''}</div>`;
 }
 function chosen(form) { const raw=new FormData(form).get('target'); return raw ? Number(raw) : null; }
 async function openHostPrivate(roleOnly=false){
@@ -352,7 +383,7 @@ function renderPrivate(info) {
   if(phase==='discussion')info={...info,day_action:info.day_action||dayAbility};
   let content='';
   if(phase==='reveal') content=`${roleCard(info.role,info.seat)}${teamMarkup(info.team)}<p class="private-seat">${wolfRoles.includes(info.role)?'你藏身於村莊之中。與同伴一起活到最後。':'守護村莊，找出藏在你們之間的狼人。'}</p>${roleTip(info.role)}<button class="primary" id="ack">記住了 · 收起並交給下一位</button>`;
-  if(phase==='wolves') content=`${wolfVoteSummary(info)}<h2>今晚，誰將消失？</h2><p>你的狼人同伴：${info.wolves.join('、')} 號。${info.can_abstain?'可以空刀，亦可選狼人。':'本局不允許空刀，必須選擇一位存活玩家。'}</p>${info.choices?`<p class="notice">已提交選擇 / Pack choices: ${Object.entries(info.choices).map(([s,t])=>`${s} → ${t??'空刀 / Pass'}`).join(' · ')||'—'}</p>`:''}<form id="private-form">${targetChoices(info.targets,info.can_abstain)}<button class="primary">鎖定目標 · 收起畫面</button></form>${state.room?.mode!=='multi'||!debugControl?.protected_seats?.length?'<button class="secondary" id="wolf-ballots">逐位記錄狼隊投票 · Record wolf ballots</button>':''}`;
+  if(phase==='wolves') content=`${wolfVoteSummary(info)}<h2>今晚，誰將消失？</h2><p>你的狼人同伴：${info.wolves.join('、')} 號。${info.can_abstain?'可以空刀，亦可選狼人。':'本局不允許空刀，必須選擇一位存活玩家。'}</p>${info.choices?`<p class="notice">${privateWolfVotes(info,state)}</p>`:''}<form id="private-form">${targetChoices(info.targets,info.can_abstain)}<button class="primary">鎖定目標 · 收起畫面</button></form>${state.room?.mode!=='multi'||!debugControl?.protected_seats?.length?'<button class="secondary" id="wolf-ballots">逐位記錄狼隊投票 · Record wolf ballots</button>':''}`;
   if(phase==='witch') content=`<h2>女巫的抉擇</h2>${info.active?`<p class="notice">${info.kill?`今晚被刀：${info.kill} 號`:'今晚沒有狼人擊殺目標。'}</p><p>${state.rules.witch_one_potion_per_night===false?'本局可同晚使用解藥及毒藥，各限全局一次。解藥只能救狼人目標；毒藥可選任意存活玩家。':'每晚最多用一瓶。解藥只能救狼人目標；毒藥可選任意存活玩家。'}</p>`:'<p class="notice">本晚沒有可行動的女巫，請維持相同交接流程。</p>'}<form id="private-form">${info.can_save?`<label class="check-label"><input type="checkbox" name="save">使用解藥，救回今晚被刀玩家</label><div class="save-target" data-seat="${info.kill}"><span>解藥目標 · ANTIDOTE TARGET</span><strong>${info.kill}</strong></div>`:'<p class="muted">本晚解藥不可用。</p>'}${info.can_poison?`<p class="micro">毒藥目標（可放棄）</p>${targetChoices(info.targets)}`:'<p class="muted">本晚毒藥不可用。</p>'}<p class="dialog-error" id="private-error" role="alert"></p><button class="primary">確認用藥決定 · 收起畫面</button></form>`;
   if(phase==='seer') {
     if(!info.active) content='<h2>今晚沒有可行動的預言家。</h2><p>請維持相同交接流程，確認後關閉私人畫面。</p><button class="primary" id="ack">確認 · 收起畫面</button>';
@@ -397,13 +428,13 @@ function renderPrivate(info) {
   });
 }
 function openWolfBallots(info) {
-  privateDialog.innerHTML=`<h2>狼隊投票 · Wolf ballots</h2>${wolfVoteSummary(info)}<form id="wolf-ballot-form"><div class="ballot-list">${info.wolves.map(seat=>`<label class="ballot-row"><span>${seat} 號 / Seat ${seat}</span><select name="${seat}">${info.can_abstain?'<option value="">棄權 · Abstain</option>':''}${info.targets.map(target=>`<option value="${target}">${target} 號 / Seat ${target}</option>`).join('')}</select></label>`).join('')}</div><button class="primary">確認狼隊投票 · Confirm wolf ballots</button></form><button class="secondary" id="wolf-ballot-back">返回 · Back</button>`;
+  privateDialog.innerHTML=`<h2>狼隊投票 · Wolf ballots</h2>${wolfVoteSummary(info)}<form id="wolf-ballot-form"><div class="ballot-list">${info.wolves.map(seat=>`<label class="ballot-row"><span>${seatLabel(state,seat)}</span><select name="${seat}">${info.can_abstain?'<option value="">棄權 · Abstain</option>':''}${info.targets.map(target=>`<option value="${target}">${seatLabel(state,target)}</option>`).join('')}</select></label>`).join('')}</div><button class="primary">確認狼隊投票 · Confirm wolf ballots</button></form><button class="secondary" id="wolf-ballot-back">返回 · Back</button>`;
   $('#wolf-ballot-back').onclick=()=>renderPrivate(info);
   $('#wolf-ballot-form').onsubmit=e=>{e.preventDefault();hostPrivate=false;hostPlayerTurn=null;action('wolf_ballots',{ballots:Object.fromEntries([...new FormData(e.currentTarget)].map(([seat,target])=>[seat,target?Number(target):null]))});};
 }
 function countedVoteMarkup() {
   const living=state.vote_targets||state.players.filter(p=>p.alive).map(p=>p.seat);
-  return `<section class="quick-vote"><h3>現場點票結果<span class="english-subtext" lang="en">Votes counted in person</span></h3><p>選擇最高票玩家；平票請選全部最高票座位。不選代表無人出局。</p><form id="vote-result-form"><div class="target-grid">${(state.phase==='runoff'?state.runoff:living).map(n=>`<label><input type="checkbox" name="leaders" value="${n}"><span>${n} 號</span></label>`).join('')}</div><p class="notice" id="vote-result-summary">不選擇座位＝無人出局。</p><button class="primary">確認現場點票結果</button></form></section>`;
+  return `<details class="quick-vote"><summary>輸入現場點票 <span lang="en">Enter vote count</span></summary><p>選擇最高票玩家；平票請選全部最高票座位。不選代表無人出局。</p><form id="vote-result-form"><div class="target-grid">${(state.phase==='runoff'?state.runoff:living).map(n=>`<label><input type="checkbox" name="leaders" value="${n}"><span>${seatLabel(state,n)}</span></label>`).join('')}</div><p class="notice" id="vote-result-summary">不選擇座位＝無人出局。</p><button class="primary">確認現場點票結果</button></form></details>`;
 }
 function bindCountedVote() {
   const quick=$('#vote-result-form');
@@ -452,7 +483,7 @@ privateDialog.addEventListener('click',()=>coverTimer.touch());
 privateDialog.addEventListener('input',()=>coverTimer.touch());
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#'+b.dataset.close).close());
 privateDialog.addEventListener('cancel',()=>{privateDialog.replaceChildren();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){closePrivate();narrator.stop();}else if(session){refresh();coverTimer.check();}});
+document.addEventListener('visibilitychange',()=>{if(playerPage)return;if(document.hidden){closePrivate();narrator.suspend();}else if(session){refresh();coverTimer.check();}});
 window.addEventListener('pagehide',()=>narrator.dispose());
 async function boot() {
   const hash=new URLSearchParams(location.hash.slice(1));
